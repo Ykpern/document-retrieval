@@ -1,0 +1,26 @@
+{
+  "documents": {
+    "a": "python code testing",
+    "b": "vehicle sensor data",
+    "c": "cloud deployment"
+  },
+  "queries": [
+    {
+      "text": "python testing",
+      "relevant": [
+        "a"
+      ]
+    },
+    {
+      "text": "vehicle sensor",
+      "relevant": [
+        "b"
+      ]
+    },
+    {
+      "text": "unknown",
+      "relevant": []
+    }
+  ],
+  "k": 2
+}
