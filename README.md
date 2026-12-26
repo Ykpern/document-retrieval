@@ -1,12 +1,14 @@
 # Local Document Retrieval
 
-[![Tests](https://github.com/Ykpern/document-retrieval/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/document-retrieval/actions/workflows/tests.yml)
-
 A searchable document collection needs scoring and measurable retrieval quality, not simply a substring match. This example compares an inverted-index retrieval approach with BM25 ranking.
 
-## How it works
+[![Tests](https://github.com/Ykpern/document-retrieval/actions/workflows/tests.yml/badge.svg)](https://github.com/Ykpern/document-retrieval/actions/workflows/tests.yml)
+
+## What BM25 adds
 
 The index tokenizes documents and produces ranked matches for queries. The evaluation uses supplied relevance labels and reciprocal rank. The BM25 ranker uses term frequency, inverse document frequency and length normalization, then calculates reciprocal rank per query.
+
+Frequency alone can favor longer documents. BM25 introduces length normalization and frequency saturation; reciprocal rank evaluates the first relevant result, not how many matching words appear.
 
 ### BM25 ranking and reciprocal rank
 
@@ -37,40 +39,21 @@ flowchart TD
     N --> O["Mean reciprocal rank across queries"]
 ```
 
-## Getting started
+### Source paths
 
-**Requirements:** Python 3.12 (CI version). The repository has no third-party package installation step.
+| Module | Responsibility | Code entry points |
+| --- | --- | --- |
+| [`inverted_index.py`](inverted_index.py) | Build and query the index | `tokenize`, `Index` |
+| [`retrieval_evaluation.py`](retrieval_evaluation.py) | Retrieval ranking report (scenario orchestration) | `base_run`, `run` |
+| [`bm25_ranker.py`](bm25_ranker.py) | Rank with BM25 and evaluate | `analyze` |
 
-```sh
-git clone https://github.com/Ykpern/document-retrieval.git
-cd document-retrieval
-```
+## Ranking three tiny documents
 
-Run the complete example without starting a server:
-
-```sh
-python report_cli.py --input examples/scenario.json --output report.json
-```
-
-For the interactive workbench, start the local service:
-
-```sh
-python server.py --port 8000
-```
-
-Visit <http://127.0.0.1:8000>. The page loads a sample scenario, lets you edit its JSON, sends it to the local workflow and displays the returned report. Use the export feature to save a JSON result.
-
-## Input and sample results
+Queries about Python testing and vehicle sensors match their labelled documents; the unmatched case contributes zero reciprocal rank. Average reciprocal rank is approximately two thirds in both evaluations.
 
 `documents` maps IDs to text, `queries` contains `text` and relevant IDs, and `k` limits ranked results.
 
-| Field | Shape in the fixture |
-| --- | --- |
-| `documents` | object (3 keys) |
-| `queries` | array (3 items; object) |
-| `k` | integer |
-
-The shipped input in `examples/scenario.json` is reproduced below.
+Input from [`examples/scenario.json`](examples/scenario.json):
 
 ```json
 {
@@ -101,79 +84,42 @@ The shipped input in `examples/scenario.json` is reproduced below.
 }
 ```
 
-### What to look for in the report
-
-The values below come from an actual local run of the shipped fixture. Arrays and long objects are summarized where necessary; the full command output contains every field. Timings, random IDs or platform-dependent measurements can vary.
-
-| Result field | Meaning | Sample result |
+| Measurement | Result | Report field |
 | --- | --- | --- |
-| `mean_reciprocal_rank` | Core retrieval MRR | `0.6667` |
-| `engineering_analysis.mrr` | BM25 MRR on the sample | `0.6666666666666666` |
-| `engineering_analysis.queries` | BM25 rankings and reciprocal ranks | 3 items; first: `{"query": "python testing", "ranking": ["a"], "reciprocal_rank": 1.0}` |
+| Core retrieval MRR | `0.6667` | `mean_reciprocal_rank` |
+| BM25 MRR on the sample | `0.6666666666666666` | `engineering_analysis.mrr` |
+| BM25 rankings and reciprocal ranks | 3 items; first: `{"query": "python testing", "ranking": ["a"], "reciprocal_rank": 1.0}` | `engineering_analysis.queries` |
 
-The `engineering_analysis` section comes from `bm25_ranker.py`. It uses the assumptions described in the implementation notes above.
+## Reproduce the simulation
 
-### Experiment
+**Runtime:** Python 3.12; no external Python packages required.
+
+```sh
+git clone https://github.com/Ykpern/document-retrieval.git
+cd document-retrieval
+python report_cli.py --input examples/scenario.json --output report.json
+```
+
+The report prints to stdout; `--output` also saves JSON.
+
+## Explore a different input
 
 Add a long document that repeats a query term and compare its relative rank against a shorter relevant document.
 
-## Repository map
+## Model assumptions and limits
 
-| File or directory | Responsibility |
-| --- | --- |
-| [`inverted_index.py`](inverted_index.py) | Build and query the index. |
-| [`retrieval_evaluation.py`](retrieval_evaluation.py) | Parse the current scenario and assemble the primary and independent reports. |
-| [`bm25_ranker.py`](bm25_ranker.py) | Rank with BM25 and evaluate. |
-| [`examples/scenario.json`](examples/scenario.json) | Reproducible input used by the report and tests. |
-| `report_cli.py` | Offline JSON entry point, validation and optional atomic report output. |
-| `server.py` | Loopback HTTP API and static workbench assets. |
-| `client.py` | Local HTTP client with JSON responses and structured errors. |
-| `batch_runner.py` / `examples/batch.json` | Bounded concurrent execution and its runnable input. |
-| `dashboard/` | HTML, CSS and JavaScript for the scenario editor and report view. |
-| `test_*` | Standalone core tests plus scenario, analysis and integration verification. |
-| `.github/workflows/tests.yml` | CI commands for the repository. |
+The sample corpus is small; there is no persistence, semantic embedding model or multilingual relevance benchmark.
 
-## Local API and batch execution
+## Algorithm verification
 
-The service listens on loopback; it is for development rather than public deployment. While the server is running, the Python client can execute the same scenario through HTTP:
-
-```sh
-python client.py --port 8000 --input examples/scenario.json --output report.json
-```
-
-| Method | Endpoint | Behavior |
-| --- | --- | --- |
-| `GET` | `/api/info` | Project title and request-size metadata. |
-| `GET` | `/api/scenario` | Complete sample scenario. |
-| `POST` | `/api/run` | Accept one JSON scenario and return its report. |
-| `POST` | `/api/batch` | Accept `{ "items": [...], "workers": 2 }` and return ordered per-scenario results. |
-
-Example of an equivalent request in PowerShell (with the server running):
-
-```powershell
-curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
-```
-
-Run several scenarios locally without HTTP:
-
-```sh
-python batch_runner.py examples/batch.json --workers 2
-```
-
-Each batch entry includes a unique ID and a scenario object. The batch runner accepts up to sixteen scenarios and four workers, preserves input order, isolates invalid entries and includes a SHA-256 fingerprint of each successful input. No report is written unless an output path is explicitly requested.
-
-## Tests
-
-The scenario and `bm25_ranker.py` tests check sample-specific behavior, the merged report and preservation of the input. Server and client tests make real loopback HTTP requests; the batch tests cover bounded execution, order and failure isolation.
-
-A regression check from [`test_bm25_ranker.py`](test_bm25_ranker.py) pins the following sample expectations (excerpt):
+[`test_bm25_ranker.py`](test_bm25_ranker.py) checks the sample invariants, including:
 
 ```python
 self.assertEqual(report['queries'][0]['ranking'][0], 'a')
 self.assertEqual(report['queries'][2]['ranking'], [])
 ```
 
-Run the same standalone test scripts configured in GitHub Actions:
+Commands in [GitHub Actions](.github/workflows/tests.yml):
 
 ```sh
 python test_inverted_index.py
@@ -184,6 +130,34 @@ python test_client.py
 python test_batch_runner.py
 ```
 
-## Scope and trade-offs
+<details>
+<summary>Interactive replay — optional local interfaces</summary>
 
-The sample corpus is small; there is no persistence, semantic embedding model or multilingual relevance benchmark.
+[`server.py`](server.py) and [`dashboard/`](dashboard/) provide the local editor:
+
+```sh
+python server.py --port 8000
+```
+
+Open <http://127.0.0.1:8000>; edit, run and export JSON.
+
+In another terminal, run the [client](client.py) or [batch runner](batch_runner.py):
+
+```sh
+python client.py --port 8000 --input examples/scenario.json --output report.json
+python batch_runner.py examples/batch.json --workers 2
+```
+
+- Read: `GET /api/info`, `GET /api/scenario`
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
+
+Raw HTTP request in PowerShell:
+
+```powershell
+curl.exe -s -H "Content-Type: application/json" --data-binary "@examples/scenario.json" http://127.0.0.1:8000/api/run
+```
+
+These interfaces bind to loopback for local experimentation.
+
+</details>
