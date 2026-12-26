@@ -8,20 +8,34 @@ A searchable document collection needs scoring and measurable retrieval quality,
 
 The index tokenizes documents and produces ranked matches for queries. The evaluation uses supplied relevance labels and reciprocal rank. The BM25 ranker uses term frequency, inverse document frequency and length normalization, then calculates reciprocal rank per query.
 
+### BM25 ranking and reciprocal rank
+
+The BM25 analysis scores one query against the tokenized corpus, keeps positive candidates and evaluates the first relevant rank.
+
 ```mermaid
 flowchart TD
-    A["Documents and labelled queries"]
-    B["Build and query the index"]
-    C["Rank with BM25 and evaluate"]
-    D["Retrieval ranking report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    A["Document corpus"] --> B["Token counts and average document length"]
+    Q["Query and relevance IDs"] --> C["Unique query terms"]
+    B --> P["Select document and initialize score"]
+    P --> D["Examine next query term"]
+    C --> P
+    D --> E{"Term occurs in document?"}
+    E -->|No| F["Skip term contribution"]
+    E -->|Yes| G["Calculate IDF and length-normalized term score"]
+    G --> H["Add score"]
+    F --> I{"Terms remain?"}
+    H --> I
+    I -->|Yes| D
+    I -->|No| J{"Document score positive?"}
+    J -->|Yes| K["Retain candidate"]
+    J -->|No| L["Discard candidate"]
+    K --> U{"More documents?"}
+    L --> U
+    U -->|Yes| P
+    U -->|No| M["Sort pooled candidates and keep top k"]
+    M --> N["Find first relevant rank or zero"]
+    N --> O["Mean reciprocal rank across queries"]
 ```
-
-The two branches use the same input. `bm25_ranker.py` contributes its own findings to the report assembled by `retrieval_evaluation.py`, so the results can be inspected side by side.
 
 ## Getting started
 
