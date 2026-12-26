@@ -1,0 +1,13 @@
+{
+  "documents":{
+    "a":"Distributed cache uses consistent hashing and replicas.",
+    "b":"Cache data locally; distributed systems also use queues.",
+    "c":"Distributed cache uses eviction and cache metrics.",
+    "d":"A local database uses a transaction journal."
+  },
+  "k":3,"explain":true,"queries":[
+    {"text":"distributed cache","phrase":"distributed cache","relevant":["a","c"],"relevance":{"a":3,"c":2}},
+    {"text":"cache replicas","required_terms":["replicas"],"relevant":["a"],"relevance":{"a":3}},
+    {"text":"transaction journal","relevant":["d"],"relevance":{"d":3}}
+  ]
+}

@@ -47,6 +47,27 @@ flowchart TD
 | [`retrieval_evaluation.py`](retrieval_evaluation.py) | Retrieval ranking report (scenario orchestration) | `base_run`, `run` |
 | [`bm25_ranker.py`](bm25_ranker.py) | Rank with BM25 and evaluate | `analyze` |
 
+## Positional postings, phrase filtering and explainable relevance
+
+[`BM25Index`](bm25_ranker.py) builds `term -> document -> token positions` once, so queries gather candidate documents from postings instead of rescanning every document. Phrase filtering intersects shifted positions; an optional `required_terms` list further narrows the candidates. The ranker exposes each term's frequency, document frequency, IDF and score contribution, plus a snippet centered near the first matching term.
+
+```sh
+python report_cli.py --input examples/positional-search.json --output search-report.json
+```
+
+The [four-document example](examples/positional-search.json) sets `explain: true`. The query `distributed cache` with that exact phrase returns only `c` and `a`; a query requiring `replicas` returns `a`. The index contains 20 terms with average document length 7.25 tokens. All judged relevant documents are retrieved (mean recall@3 = 1), while mean graded nDCG@3 is approximately 0.9447, reflecting the ordering of the two differently graded results.
+
+### Reading the measures
+
+| Metric | Interpretation |
+| --- | --- |
+| Precision@k | Relevant results divided by requested k |
+| Recall@k | Retrieved relevant results divided by all judged relevant results |
+| Average precision@k | Precision at relevant ranks, normalized by the attainable number of hits |
+| nDCG@k | Discounted graded relevance divided by ideal discounted relevance |
+
+`relevance` accepts grades from 0 to 5; supply the `relevant` IDs used by the original TF-IDF comparison too. The baseline intentionally does not apply the new phrase/required-term filters. These results demonstrate the implementation on a small local corpus, not a benchmark against a production search service.
+
 ## Ranking three tiny documents
 
 Queries about Python testing and vehicle sensors match their labelled documents; the unmatched case contributes zero reciprocal rank. Average reciprocal rank is approximately two thirds in both evaluations.
@@ -100,7 +121,7 @@ cd document-retrieval
 python report_cli.py --input examples/scenario.json --output report.json
 ```
 
-The report prints to stdout; `--output` also saves JSON.
+The report prints UTF-8 JSON; `--output` also saves it.
 
 ## Explore a different input
 
@@ -128,6 +149,7 @@ python test_server.py
 python test_bm25_ranker.py
 python test_client.py
 python test_batch_runner.py
+python test_positional_index.py
 ```
 
 <details>
@@ -149,7 +171,7 @@ python batch_runner.py examples/batch.json --workers 2
 ```
 
 - Read: `GET /api/info`, `GET /api/scenario`
-- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`). POST request bodies are limited to 256 KiB, with a five-second socket read timeout.
 - Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
 
 Raw HTTP request in PowerShell:
